@@ -24,6 +24,7 @@ import {
 } from "@/lib/matches";
 import { ObsConnectionPanel } from "@/components/ObsConnectionPanel";
 import { IngestTelemetry } from "@/components/IngestTelemetry";
+import { AlertModal } from "@/components/AlertModal";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatKickoff } from "@/components/MatchCard";
 
@@ -41,6 +42,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<MatchView | null>(null);
   const [token, setToken] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -248,8 +250,15 @@ export default function DashboardPage() {
     }
   }
 
-  async function removeMatch(match: MatchView) {
-    if (!window.confirm(`Delete ${match.homeTeam} vs ${match.awayTeam}? Its Cloudflare live input will also be deleted.`)) return;
+  function removeMatch(match: MatchView) {
+    // Confirmation now shows as a modal dialog (see AlertModal below).
+    setPendingDelete(match);
+  }
+
+  async function confirmRemoveMatch() {
+    const match = pendingDelete;
+    if (!match) return;
+    setPendingDelete(null);
     try {
       const res = await fetch(`/api/matches/${match.id}`, { method: "DELETE", headers: authHeaders() });
       if (!res.ok) throw new Error("Failed to delete match");
@@ -287,8 +296,35 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {error && <p className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-300">{error}</p>}
-      {notice && <p className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-300">{notice}</p>}
+      {/* Action alerts render as modal dialogs (error / success / delete-confirm). */}
+      <AlertModal
+        open={!!error}
+        tone="error"
+        title="Something went wrong"
+        message={error}
+        onClose={() => setError(null)}
+      />
+      <AlertModal
+        open={!error && !!notice}
+        tone="success"
+        title="Done"
+        message={notice}
+        onClose={() => setNotice(null)}
+      />
+      <AlertModal
+        open={!!pendingDelete}
+        tone="confirm"
+        title="Delete match?"
+        message={
+          pendingDelete
+            ? `Delete ${pendingDelete.homeTeam} vs ${pendingDelete.awayTeam}?\n\nIts Cloudflare live input will also be deleted. This cannot be undone.`
+            : null
+        }
+        confirmLabel="Delete match"
+        cancelLabel="Keep match"
+        onConfirm={confirmRemoveMatch}
+        onClose={() => setPendingDelete(null)}
+      />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
         {/* Left column: create form + admin token */}
