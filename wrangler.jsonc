@@ -1,0 +1,38 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // IMPORTANT (fixes Workers Builds deploy error 10143): the Worker `name`
+  // and the WORKER_SELF_REFERENCE service binding below MUST be identical.
+  // OpenNext's auto-setup generated name "sport" (from the repo name) but a
+  // self-reference to "sportstream-live", so the first deploy failed because
+  // the referenced Worker did not exist. Keeping both as "sportstream-live"
+  // lets Wrangler create the Worker and its self-binding in one deploy.
+  // The R2 incremental-cache bucket below is likewise created/populated by
+  // `opennextjs-cloudflare deploy` on first run (it already exists in the
+  // account from the initial failed attempt — reusing it is intended).
+  "name": "sportstream-live",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "sportstream-live"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "NEXT_INC_CACHE_R2_BUCKET",
+      "bucket_name": "sportstream-live-opennext-cache"
+    }
+  ],
+  "images": {
+    "binding": "IMAGES"
+  }
+}

@@ -2,7 +2,7 @@
   "name": "sportstream-live",
   "version": "1.0.0",
   "private": true,
-  "description": "Live football streaming platform — Next.js + Prisma/SQLite + Cloudflare Stream Live Inputs (OBS/RTMPS ingest, LL-HLS playback, automatic VOD replays)",
+  "description": "Live football streaming platform \u2014 Next.js + Prisma/SQLite + Cloudflare Stream Live Inputs (OBS/RTMPS ingest, LL-HLS playback, automatic VOD replays)",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -14,7 +14,10 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
-    "postinstall": "node scripts/prisma-generate.mjs"
+    "postinstall": "node scripts/prisma-generate.mjs",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -30,6 +33,7 @@
     "zod": "^3.24.0"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.21.2",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
@@ -39,6 +43,7 @@
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",
-    "vitest": "^3.0.0"
+    "vitest": "^3.0.0",
+    "wrangler": "^4.177.0"
   }
 }
