@@ -1,0 +1,11 @@
+# Copy to `.dev.vars` for LOCAL Cloudflare preview only (`npm run preview`).
+# `.dev.vars` is gitignored and is NOT uploaded by `wrangler deploy` —
+# deployed Workers get these values from Dashboard → your Worker →
+# Settings → Variables and Secrets (see README "Deploying to Cloudflare Workers").
+CLOUDFLARE_ACCOUNT_ID=""
+CLOUDFLARE_API_TOKEN=""
+CLOUDFLARE_WEBHOOK_SECRET=""
+CLOUDFLARE_NOTIFICATIONS_SECRET=""
+DATABASE_URL="libsql://<your-db>.<your-org>.turso.io"
+DATABASE_AUTH_TOKEN=""
+ADMIN_API_TOKEN=""

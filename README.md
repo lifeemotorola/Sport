@@ -278,6 +278,50 @@ npm run db:migrate   # create + apply migrations in development
 npm run db:studio    # Prisma Studio
 ```
 
+## Deploying to Cloudflare Workers (OpenNext)
+
+The repo ships a ready-to-deploy Workers setup: `wrangler.jsonc` + `open-next.config.ts` (worker **`sportstream-live`**, R2 incremental-cache bucket `sportstream-live-opennext-cache`, `nodejs_compat` enabled), plus `npm run preview` / `npm run deploy` scripts.
+
+> **Why the names must match:** the self-reference service binding (`WORKER_SELF_REFERENCE`) has to point at the Worker itself. An earlier auto-generated setup named the Worker `sport` (from the repo name) but bound the self-reference to `sportstream-live`, so the first deploy failed with error **10143** ("references Worker which was not found"). The committed config keeps both as `sportstream-live`, so Wrangler creates the Worker and its binding in a single deploy.
+
+### 1. Create the production database (Turso/LibSQL)
+
+Workers have **no local filesystem**, so the deployed app cannot use `file:./dev.db` — `DATABASE_URL` must be a remote LibSQL URL:
+
+1. Create a database at [turso.tech](https://turso.tech) (e.g. `sportstream-live`), copy its `libsql://…` URL, and create an **auth token**.
+2. From your machine, create the tables + demo data in that remote DB:
+   ```bash
+   DATABASE_URL="libsql://<db>-<org>.turso.io" DATABASE_AUTH_TOKEN="<turso-token>" npm run db:seed
+   ```
+
+### 2. Set Worker variables & secrets
+
+Dashboard → your Worker (or Workers & Pages → `sportstream-live`) → **Settings → Variables and Secrets**:
+
+| Type | Key | Value |
+|---|---|---|
+| Variable | `CLOUDFLARE_ACCOUNT_ID` | your account id |
+| Variable | `DATABASE_URL` | `libsql://…` (Turso) |
+| Secret | `CLOUDFLARE_API_TOKEN` | Stream Edit token |
+| Secret | `DATABASE_AUTH_TOKEN` | Turso token |
+| Secret | `CLOUDFLARE_WEBHOOK_SECRET` | set in Stage 2 webhook registration |
+| Secret (optional) | `ADMIN_API_TOKEN` | gates dashboard APIs |
+
+`.dev.vars` (see `.dev.vars.example`) is for **local** `npm run preview` only — Wrangler never uploads it on deploy.
+
+### 3. Build & deploy commands (Workers Builds / Git integration)
+
+- **Build command:** `npx opennextjs-cloudflare build`
+- **Deploy command:** `npx opennextjs-cloudflare deploy`
+
+Committing/pushing to `main` then deploys automatically; or run `npm run deploy` locally after `wrangler login`. First deploy creates the Worker + R2 cache bucket.
+
+### 4. Verify
+
+Visit `https://sportstream-live.<your-subdomain>.workers.dev/api/health` — expect `"database":"up"` and `"cloudflare":"configured"`, and the homepage should list the seeded matches. For Stage 2 webhooks, this deployed origin gives you a public URL directly — no tunnel needed: `https://sportstream-live.<your-subdomain>.workers.dev/api/webhooks/cloudflare`.
+
+---
+
 ## Testing & verification
 
 ```bash
@@ -346,6 +390,8 @@ tests/                          webhook.test.ts · cloudflare.test.ts · telemet
 | Telemetry shows "—" for fps/bitrate (real mode) | Cloudflare doesn't expose those fields on every live-input payload — resolution + signal state still come from the API; check OBS's own stats for encoder bitrate/FPS |
 | Web scoreboard banner missing on watch page | Intended when **Show Web Scoreboard** is OFF in the dashboard (rig graphic burned into the feed) — toggle it back on to restore the web banner |
 | LL-HLS buffering/jitter | B-frames enabled in OBS, or keyframe interval ≠ 2 s — see the OBS settings table |
+| Deploy fails with error 10143 (`WORKER_SELF_REFERENCE` … not found) | Worker `name` and self-reference `service` in `wrangler.jsonc` diverged — keep both `sportstream-live` |
+| Deployed site errors on database/homepage | `DATABASE_URL` still points at `file:./dev.db` — Workers need the remote `libsql://` Turso URL (+ token secret), seeded per above |
 | `prisma generate` fails offline | Use `node scripts/prisma-generate.mjs` (the postinstall wrapper); migration commands still need a normal internet connection on first run |
 
 ## References
