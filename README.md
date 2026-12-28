@@ -311,8 +311,10 @@ Dashboard → your Worker (or Workers & Pages → `sportstream-live`) → **Sett
 
 ### 3. Build & deploy commands (Workers Builds / Git integration)
 
-- **Build command:** `npx opennextjs-cloudflare build`
-- **Deploy command:** `npx opennextjs-cloudflare deploy`
+- **Build command:** `npm run build` (the script runs `next build && opennextjs-cloudflare build`, and `open-next.config.ts` sets OpenNext's internal `buildCommand` to plain `next build` so the bundling step doesn't recurse)
+- **Deploy command:** `npx wrangler deploy` (Wrangler detects the OpenNext project and forwards to its deploy, which uploads the `.open-next` bundle + populates the R2 cache)
+
+> Either pair of commands works — `npx opennextjs-cloudflare build` / `npx opennextjs-cloudflare deploy` is equivalent. What does **not** work is a build step that only runs plain `next build`: the deploy then fails with *"Could not find compiled Open Next config"* because `.open-next/worker.js` was never produced. That is why the combined `build` script exists.
 
 Committing/pushing to `main` then deploys automatically; or run `npm run deploy` locally after `wrangler login`. First deploy creates the Worker + R2 cache bucket.
 
@@ -390,6 +392,7 @@ tests/                          webhook.test.ts · cloudflare.test.ts · telemet
 | Telemetry shows "—" for fps/bitrate (real mode) | Cloudflare doesn't expose those fields on every live-input payload — resolution + signal state still come from the API; check OBS's own stats for encoder bitrate/FPS |
 | Web scoreboard banner missing on watch page | Intended when **Show Web Scoreboard** is OFF in the dashboard (rig graphic burned into the feed) — toggle it back on to restore the web banner |
 | LL-HLS buffering/jitter | B-frames enabled in OBS, or keyframe interval ≠ 2 s — see the OBS settings table |
+| Deploy: "Could not find compiled Open Next config" | Build step ran only `next build` without OpenNext bundling — use `npm run build` (combined script) or `npx opennextjs-cloudflare build` as the build command |
 | Deploy fails with error 10143 (`WORKER_SELF_REFERENCE` … not found) | Worker `name` and self-reference `service` in `wrangler.jsonc` diverged — keep both `sportstream-live` |
 | Deployed site errors on database/homepage | `DATABASE_URL` still points at `file:./dev.db` — Workers need the remote `libsql://` Turso URL (+ token secret), seeded per above |
 | `prisma generate` fails offline | Use `node scripts/prisma-generate.mjs` (the postinstall wrapper); migration commands still need a normal internet connection on first run |
