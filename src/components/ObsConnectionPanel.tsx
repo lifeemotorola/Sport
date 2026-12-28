@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Copy, Eye, EyeOff, KeyRound, RefreshCw, Server } from "lucide-react";
 import type { MatchView } from "@/lib/matches";
+import { AlertModal } from "@/components/AlertModal";
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -90,7 +91,13 @@ export function ObsConnectionPanel({
         <h3 className="text-sm font-extrabold uppercase tracking-wide">Camera Rig &amp; OBS Connection</h3>
         <span className="text-[11px] font-semibold text-zinc-500">Settings → Stream → Service: Custom…</span>
       </div>
-      {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300">{error}</p>}
+      <AlertModal
+        open={!!error}
+        tone="error"
+        title="Stream key error"
+        message={error}
+        onClose={() => setError(null)}
+      />
       {row("RTMPS Server URL", <Server className="h-3.5 w-3.5" />, server, server)}
       {row(
         "Stream Key",
