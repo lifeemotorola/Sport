@@ -1,0 +1,126 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// SportStream Live — Prisma schema
+//
+// Default datasource is SQLite so the MVP runs with zero infrastructure:
+//   DATABASE_URL="file:./dev.db"
+//
+// PRODUCTION: change `provider` to "postgresql" and point DATABASE_URL at a
+// managed Postgres (Neon, RDS, Supabase, …). No model changes are needed —
+// `status` / `period` are plain Strings (validated by zod in src/lib/matches.ts)
+// because SQLite has no native enum type in Prisma. On Postgres you *may*
+// convert them to native enums if you wish.
+//
+// Status lifecycle:
+//   SCHEDULED ──(OBS connects)──▶ LIVE ──(OBS disconnects, autoRecord)──▶ PROCESSING
+//      ▲                            │                                        │
+//      │                            └──(OBS disconnects, no recording)──▶ FINISHED
+//      │                                                                     ▲
+//      └────────────── PROCESSING ──(recording ready webhook)──▶ REPLAY ─────┘
+//   REPLAY shows the recorded VOD; FINISHED may still carry a replayVideoId.
+//   CANCELLED is set manually by an admin via PATCH /api/matches/[id].
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client-js"
+  // Client (WASM) query engine + a driver adapter (@prisma/adapter-libsql,
+  // wired up in src/lib/prisma.ts). Compared with the classic native library
+  // engine this means: no native binary download at install/runtime (works
+  // in serverless/edge and restricted networks), and the same client works
+  // against a local SQLite file today and a hosted LibSQL/Turso database
+  // tomorrow by changing DATABASE_URL. `prisma migrate`/`db push` are
+  // unaffected. Prefer the classic engine? Delete this line, remove the
+  // adapter in src/lib/prisma.ts, and re-run `prisma generate`.
+  engineType = "client"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// One football fixture + (optionally) its Cloudflare Stream live input.
+model Match {
+  id          String   @id @default(cuid())
+  homeTeam    String
+  awayTeam    String
+  competition String
+  venue       String?
+
+  kickoffTime DateTime
+
+  /// SCHEDULED | LIVE | PROCESSING | REPLAY | FINISHED | CANCELLED
+  status String @default("SCHEDULED")
+  /// PRE_MATCH | FIRST_HALF | HALF_TIME | SECOND_HALF | FULL_TIME
+  period String @default("PRE_MATCH")
+
+  homeGoals Int @default(0)
+  awayGoals Int @default(0)
+
+  /// When true the Cloudflare live input is created with
+  /// recording.mode = "automatic" (+ low-latency HLS) so the full match
+  /// is recorded and becomes the replay VOD after processing.
+  autoRecord Boolean @default(true)
+
+  /// Producer overlay control: when true the watch page renders the clean
+  /// web HTML scoreboard banner. Turn it OFF when the camera rig / OBS is
+  /// already burning a TV-style scoreboard graphic into the video feed —
+  /// fans then see the broadcast exactly as produced, with no duplicate UI.
+  showWebScoreboard Boolean @default(true)
+
+  // ── Cloudflare Stream Live Input credentials ─────────────────────────────
+  /// Cloudflare live input UID — also the playback id for the live stream.
+  liveInputId String? @unique
+  /// RTMPS ingest URL shown in OBS, e.g. rtmps://live.cloudflare.com:443/live/
+  rtmpsUrl    String?
+  /// SECRET — never serialise this to public clients (see serializeMatch).
+  streamKey   String?
+  /// HLS/DASH manifests returned by Cloudflare at creation time (cached copy).
+  playbackHls  String?
+  playbackDash String?
+
+  /// Cloudflare video UID of the finished recording (the replay VOD).
+  replayVideoId String?
+
+  /// Optional cover image URL. When null the UI renders a generated
+  /// team-initials crest tile instead.
+  thumbnailUrl String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  chatMessages ChatMessage[]
+
+  @@index([status, kickoffTime])
+  @@index([kickoffTime])
+}
+
+/// Fan chat messages for a match watch page. Polled by the client every few
+/// seconds in this MVP (see "Realtime notes" in the README for SSE/WS path).
+model ChatMessage {
+  id        String   @id @default(cuid())
+  matchId   String
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  author    String
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([matchId, createdAt])
+}
+
+/// Audit log of every inbound Cloudflare webhook (valid or not). Lets ops
+/// debug "why didn't the replay appear?" without digging through platform logs.
+model WebhookEvent {
+  id             String   @id @default(cuid())
+  /// Normalised event type, or the raw type if normalisation failed.
+  type           String
+  signatureValid Boolean
+  liveInputId    String?
+  videoUid       String?
+  matchId        String?
+  action         String?
+  rawBody        String
+  receivedAt     DateTime @default(now())
+
+  @@index([receivedAt])
+  @@index([liveInputId])
+}
